@@ -1,11 +1,13 @@
 use getch_rs::Key;
 use std::{error, io::Write};
 
-const BAMBU_CONFIG_DIR: &str = "%USERPROFILE%\\AppData\\Roaming\\BambuStudio";
 const BAMBU_CONFIG_FILE: &str = "BambuNetworkEngine.conf";
 const SEPARATOR_CONF_PROFILE: &str = "_";
-const BAMBU_EXE_DIR: &str = "C:\\Program Files\\Bambu Studio";
+
+#[cfg(target_os = "windows")]
 const BAMBU_EXE_FILE: &str = "bambu-studio.exe";
+#[cfg(target_os = "macos")]
+const BAMBU_EXE_FILE: &str = "BambuStudio";
 
 pub fn run(config: &Config) -> Result<bool, Box<dyn error::Error>> {
     let mut config_profile = config.profile.clone();
@@ -72,10 +74,19 @@ pub fn run(config: &Config) -> Result<bool, Box<dyn error::Error>> {
     return Ok(false);
 }
 
+#[cfg(target_os = "windows")]
 fn bambu_config_dir() -> std::path::PathBuf {
-    return std::path::PathBuf::from(
-        &BAMBU_CONFIG_DIR.replace("%USERPROFILE%", &std::env::var("USERPROFILE").unwrap()),
-    );
+    return std::path::PathBuf::from(format!(
+        "{}\\AppData\\Roaming\\BambuStudio",
+        std::env::var("USERPROFILE").unwrap()
+    ));
+}
+#[cfg(target_os = "macos")]
+fn bambu_config_dir() -> std::path::PathBuf {
+    return std::path::PathBuf::from(format!(
+        "{}/Library/Application Support/BambuStudio",
+        std::env::var("HOME").unwrap()
+    ));
 }
 
 fn create_profile(profile_name: String) -> Result<(), std::io::Error> {
@@ -99,7 +110,13 @@ fn create_profile(profile_name: String) -> Result<(), std::io::Error> {
     }
 
     if get_current_profile()?.is_empty() {
+        #[cfg(target_os = "windows")]
         std::fs::hard_link(config_dir.join(BAMBU_CONFIG_FILE), config_file)?;
+        #[cfg(target_os = "macos")]
+        {
+            std::fs::rename(config_dir.join(BAMBU_CONFIG_FILE), &config_file)?;
+            std::os::unix::fs::symlink(config_file, config_dir.join(BAMBU_CONFIG_FILE))?;
+        }
         println!("Current profile copied as profile `{}`.", profile_name);
     } else {
         std::fs::File::create(config_file)?;
@@ -157,6 +174,7 @@ fn get_profile_list() -> Result<Vec<String>, std::io::Error> {
     return Ok(profile_list);
 }
 
+// #[cfg(target_os = "windows")]
 fn get_current_profile() -> Result<String, std::io::Error> {
     let config_dir = bambu_config_dir();
     let config_file = config_dir.join(BAMBU_CONFIG_FILE);
@@ -181,7 +199,32 @@ fn get_current_profile() -> Result<String, std::io::Error> {
     }
     return Ok(String::from(""));
 }
+// #[cfg(target_os = "macos")]
+// fn get_current_profile() -> Result<String, std::io::Error> {
+//     let config_dir = bambu_config_dir();
+//     let config_file = config_dir.join(BAMBU_CONFIG_FILE);
+//     if !config_file.exists() {
+//         println!(
+//             "`{}` not found. Creating empty one.",
+//             &config_file.to_str().unwrap()
+//         );
+//         std::fs::File::create(&config_file)?;
+//         return Ok(String::from(""));
+//     }
+//     if !config_file.is_symlink() {
+//         return Ok(String::from(""));
+//     }
+//     let target_name = config_file.read_link()?.file_name().unwrap().to_str().unwrap();
+//     if !target_name.starts_with(&format!("{}{}", BAMBU_CONFIG_FILE, SEPARATOR_CONF_PROFILE)) {
+//         println!("`{}` is linked with `{}`. Making it a regular file.", BAMBU_CONFIG_FILE, target_name);
+//         std::fs::remove_file(config_file)?;
+//         std::fs::copy(target_name, config_file)?;
+//         return Ok(String::from(""));
+//     }
+//     return Ok(String::from(""));
+// }
 
+#[cfg(target_os = "windows")]
 fn is_bambu_running() -> bool {
     let stdout = std::process::Command::new("tasklist")
         .args(["/fi", &format!("imagename eq {}", BAMBU_EXE_FILE)])
@@ -190,6 +233,17 @@ fn is_bambu_running() -> bool {
         .stdout;
     let stdout = String::from_utf8(stdout).unwrap();
     return stdout.contains(BAMBU_EXE_FILE);
+}
+#[cfg(target_os = "macos")]
+fn is_bambu_running() -> bool {
+    std::process::Command::new("pgrep")
+        .args(["-x", BAMBU_EXE_FILE])
+        .output()
+        .unwrap()
+        .status
+        .code()
+        .unwrap()
+        == 0
 }
 
 fn kill_bambu() {
@@ -200,8 +254,15 @@ fn kill_bambu() {
         return;
     }
     println!("Closing Bambu Studio.");
+    #[cfg(target_os = "windows")]
     std::process::Command::new("taskkill")
         .args(["/im", BAMBU_EXE_FILE])
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    #[cfg(target_os = "macos")]
+    std::process::Command::new("osascript")
+        .args(["-e", "tell application \"BambuStudio\" to quit"])
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
@@ -236,8 +297,15 @@ fn kill_bambu() {
             }
             Key::Char('k') => {
                 println!("Killing Bambu Studio forcefully.");
+                #[cfg(target_os = "windows")]
                 std::process::Command::new("taskkill")
                     .args(["/f", "/im", BAMBU_EXE_FILE])
+                    .stdout(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap();
+                #[cfg(target_os = "macos")]
+                std::process::Command::new("pkill")
+                    .args(["-x", BAMBU_EXE_FILE])
                     .stdout(std::process::Stdio::null())
                     .spawn()
                     .unwrap();
@@ -331,7 +399,13 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
         "{}{}{}",
         BAMBU_CONFIG_FILE, SEPARATOR_CONF_PROFILE, profile_name
     );
+    #[cfg(target_os = "windows")]
     std::fs::hard_link(
+        config_dir.join(file_name),
+        config_dir.join(BAMBU_CONFIG_FILE),
+    )?;
+    #[cfg(target_os = "macos")]
+    std::os::unix::fs::symlink(
         config_dir.join(file_name),
         config_dir.join(BAMBU_CONFIG_FILE),
     )?;
@@ -339,10 +413,21 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
     return Ok(());
 }
 
+#[cfg(target_os = "windows")]
 fn start_bambu(args: Vec<String>) -> Result<(), std::io::Error> {
     println!("Starting Bambu Studio.");
-    let exe_dir = std::path::PathBuf::from(BAMBU_EXE_DIR);
+    let exe_dir = std::path::PathBuf::from("C:\\Program Files\\Bambu Studio");
     std::process::Command::new(exe_dir.join(BAMBU_EXE_FILE))
+        .args(args)
+        .spawn()
+        .unwrap();
+    return Ok(());
+}
+#[cfg(target_os = "macos")]
+fn start_bambu(args: Vec<String>) -> Result<(), std::io::Error> {
+    println!("Starting Bambu Studio.");
+    std::process::Command::new("open")
+        .args(["/Applications/BambuStudio.app", "--args"])
         .args(args)
         .spawn()
         .unwrap();
