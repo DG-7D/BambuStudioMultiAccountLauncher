@@ -6,6 +6,10 @@ use bambu_launcher::Config;
 
 fn main() {
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() || !std::io::stderr().is_terminal() {
+        if env::var("BAMBU_LAUNCHER_RELAUNCHED").is_ok() {
+            process::exit(1);
+        }
+
         let stdin = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -22,6 +26,7 @@ fn main() {
             .open("CONOUT$")
             .unwrap();
         std::process::Command::new(std::env::current_exe().unwrap())
+            .env("BAMBU_LAUNCHER_RELAUNCHED", "1")
             .args(env::args().skip(1))
             .stdin(stdin)
             .stdout(stdout)
