@@ -63,6 +63,12 @@ pub fn run(config: &Config) -> Result<bool, Box<dyn error::Error>> {
                 Key::Char('q') => {
                     return Ok(false);
                 }
+                Key::Ctrl('z') => { // EOF
+                    return Err(Box::new(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "EOF received. Exiting.",
+                    )));
+                }
                 _ => {}
             };
         }
