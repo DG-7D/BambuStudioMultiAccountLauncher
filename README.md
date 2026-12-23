@@ -25,11 +25,11 @@
 
 ## ビルド
 
-`gnullvm`ターゲットであればMSVCやMSYS2なしでビルドできます。
+`gnullvm`ツールチェーンであればMSVCやMSYS2なしでビルドできます。
 
 ```powershell
 rustup toolchain add stable-gnullvm
-$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = "rust-lld"; cargo +stable-x86_64-pc-windows-gnullvm build --release
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = "rust-lld"; cargo +stable-gnullvm build --release
 ```
 
-`gnu`ターゲットでは`dlltool.exe`が別途必要です (rust-lang/rust#103939, rust-lang/rust#128944)。
+`gnu`では`dlltool.exe`が別途必要です (rust-lang/rust#103939, rust-lang/rust#128944)。
