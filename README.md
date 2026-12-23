@@ -1,6 +1,6 @@
 # Bambu Studio 複数アカウントランチャー
 
-[Bambu Studio](https://github.com/bambulab/BambuStudio)で複数のアカウントを切り替えられるようにするアプリです。
+[Bambu Studio](https://github.com/bambulab/BambuStudio)で複数のアカウントを切り替えられるようにするアプリです。現状Windowsのみ対応しています。
 
 ## 機能
 
@@ -22,3 +22,14 @@
 ネットワークプラグインの設定ファイル`BambuNetworkEngine.conf`のコピーを`BambuNetWorkEngine.conf_(プロファイル名)`という名前で複数用意し、どれか一つにハードリンクして選択します。このファイルは起動時に読み込まれ、終了時に保存されるので、起動中にプロファイルが切り替わると切替前のプロファイルで切替後のプロファイルが上書きされてしまいます。これを防ぐために、起動しようとしているプロファイルが起動中のプロファイルと異なる場合は、閉じてから開きなおすか、キャンセルするようにしています。
 
 これ以外の設定ファイルはないので、`BambuNetworkEngine.conf_(プロファイル名)`のみコピーすれば、他のPCでも同じように使えます。
+
+## ビルド
+
+`gnullvm`ターゲットであればMSVCやMSYS2なしでビルドできます。
+
+```powershell
+rustup toolchain add stable-gnullvm
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = "rust-lld"; cargo +stable-x86_64-pc-windows-gnullvm build --release
+```
+
+`gnu`ターゲットでは`dlltool.exe`が別途必要です (rust-lang/rust#103939, rust-lang/rust#128944)。

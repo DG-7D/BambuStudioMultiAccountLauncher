@@ -38,26 +38,14 @@ fn main() {
     }
 
     if is_relaunched {
-        // use windows::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT, HANDLE_FLAGS};
-        // use windows::Win32::System::Console::{GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
-
-        const STD_INPUT_HANDLE: u32 = -10i32 as u32;
-        const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
-        const STD_ERROR_HANDLE: u32 = -12i32 as u32;
-        const INVALID_HANDLE_VALUE: isize = -1;
-        const HANDLE_FLAG_INHERIT: u32 = 0x00000001;
-
-        #[link(name = "kernel32")]
-        unsafe extern "system" {
-            fn GetStdHandle(nStdHandle: u32) -> isize;
-            fn SetHandleInformation(hObject: isize, dwMask: u32, dwFlags: u32) -> i32;
-        }
+        use windows::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT, HANDLE_FLAGS};
+        use windows::Win32::System::Console::{GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
 
         unsafe {
             for std_handle in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-                let handle = GetStdHandle(std_handle);
-                if handle != 0 && handle != INVALID_HANDLE_VALUE {
-                    SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+                let handle = GetStdHandle(std_handle).unwrap();
+                if !handle.is_invalid() {
+                    SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)).unwrap();
                 };
             }
         }

@@ -1,4 +1,3 @@
-use getch_rs::Key;
 use std::{error, io::Write};
 
 const BAMBU_CONFIG_DIR: &str = "%USERPROFILE%\\AppData\\Roaming\\BambuStudio";
@@ -21,11 +20,11 @@ pub fn run(config: &Config) -> Result<bool, Box<dyn error::Error>> {
         println!("q: Exit");
         loop {
             match getch() {
-                Key::Char('\r') => {
+                '\r' => {
                     config_profile = Some(get_current_profile()?);
                     break;
                 }
-                Key::Char(char @ '1'..'9') => {
+                char @ '1'..='9' => {
                     let index = char.to_digit(10).unwrap() - 1;
                     if index >= profile_list.len() as u32 {
                         continue;
@@ -33,7 +32,7 @@ pub fn run(config: &Config) -> Result<bool, Box<dyn error::Error>> {
                     config_profile = Some(profile_list.get(index as usize).unwrap().to_string());
                     break;
                 }
-                Key::Char('n') => {
+                'n' => {
                     print!("Enter a new profile name: ");
                     std::io::stdout().flush().unwrap();
                     let mut profile_name = String::new();
@@ -46,7 +45,7 @@ pub fn run(config: &Config) -> Result<bool, Box<dyn error::Error>> {
                     };
                     return Ok(true);
                 }
-                Key::Char('d') => {
+                'd' => {
                     print!("Enter the profile name to delete: ");
                     std::io::stdout().flush().unwrap();
                     let mut profile_name = String::new();
@@ -60,10 +59,10 @@ pub fn run(config: &Config) -> Result<bool, Box<dyn error::Error>> {
                     return Ok(true);
                 }
 
-                Key::Char('q') => {
+                'q' => {
                     return Ok(false);
                 }
-                Key::Ctrl('z') => { // EOF
+                '\x1a' => {
                     return Err(Box::new(std::io::Error::new(
                         std::io::ErrorKind::UnexpectedEof,
                         "EOF received. Exiting.",
@@ -139,10 +138,28 @@ fn delete_profile(profile_name: String) -> Result<(), std::io::Error> {
     return Ok(());
 }
 
-fn getch() -> getch_rs::Key {
-    use getch_rs::Getch;
-    let g = Getch::new();
-    return g.getch().unwrap();
+fn getch() -> char {
+    use windows::Win32::System::Console::{
+        GetStdHandle, INPUT_RECORD, KEY_EVENT, ReadConsoleInputW, STD_INPUT_HANDLE,
+    };
+    unsafe {
+        let handle = GetStdHandle(STD_INPUT_HANDLE).unwrap();
+        let mut input_record = [INPUT_RECORD::default()];
+        let mut events_read: u32 = 0;
+        loop {
+            ReadConsoleInputW(handle, &mut input_record, &mut events_read).unwrap();
+            if events_read > 0 && input_record[0].EventType == KEY_EVENT as u16 {
+                let key_event = input_record[0].Event.KeyEvent;
+                if !key_event.bKeyDown.as_bool() {
+                    continue;
+                }
+                let unicode_char = key_event.uChar.UnicodeChar;
+                if unicode_char != 0 {
+                    return char::from_u32(unicode_char as u32).unwrap();
+                }
+            }
+        }
+    }
 }
 
 fn get_profile_list() -> Result<Vec<String>, std::io::Error> {
@@ -199,7 +216,6 @@ fn is_bambu_running() -> bool {
 }
 
 fn kill_bambu() {
-    use getch_rs::Key;
     const TIMEOUT: u32 = 5;
 
     if !is_bambu_running() {
@@ -229,7 +245,7 @@ fn kill_bambu() {
 
     loop {
         match getch() {
-            Key::Char('m') => {
+            'm' => {
                 print!("Wait for Bambu Studio mannually closed .");
                 std::io::stdout().flush().unwrap();
                 while is_bambu_running() {
@@ -240,7 +256,7 @@ fn kill_bambu() {
                 println!();
                 return;
             }
-            Key::Char('k') => {
+            'k' => {
                 println!("Killing Bambu Studio forcefully.");
                 std::process::Command::new("taskkill")
                     .args(["/f", "/im", BAMBU_EXE_FILE])
@@ -252,7 +268,7 @@ fn kill_bambu() {
                 }
                 return;
             }
-            Key::Char('q') => {
+            'q' => {
                 println!("Cancelled.");
                 std::process::exit(0);
             }
@@ -286,13 +302,13 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
         println!("q: Cancel and exit.");
         loop {
             match getch() {
-                Key::Char('k') => {
+                'k' => {
                     return Ok(());
                 }
-                Key::Char('o') => {
+                'o' => {
                     break;
                 }
-                Key::Char('q') => {
+                'q' => {
                     println!("Cancelled.");
                     std::process::exit(0);
                 }
@@ -312,17 +328,16 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
         println!("k: Keep current profile ({}).", current_profile_name);
         println!("q: Cancel and exit.");
 
-        use getch_rs::Key;
         loop {
             match getch() {
-                Key::Char('c') => {
+                'c' => {
                     kill_bambu();
                     break;
                 }
-                Key::Char('k') => {
+                'k' => {
                     return Ok(());
                 }
-                Key::Char('q') => {
+                'q' => {
                     println!("Cancelled.");
                     std::process::exit(0);
                 }
