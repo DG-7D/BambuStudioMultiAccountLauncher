@@ -72,6 +72,11 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
                     _ => {}
                 };
             }
+        } else if !get_profile_list()?.contains(&config_profile.clone().unwrap()) {
+            // TODO: もっとちゃんとしたところで保証する
+            println!("Profile `{}` not found.", config_profile.unwrap());
+            config_profile = None;
+            continue 'main_loop;
         }
         break 'main_loop;
     }
