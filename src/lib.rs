@@ -6,75 +6,78 @@ const SEPARATOR_CONF_PROFILE: &str = "_";
 const BAMBU_EXE_DIR: &str = "C:\\Program Files\\Bambu Studio";
 const BAMBU_EXE_FILE: &str = "bambu-studio.exe";
 
-pub fn run(config: &Config) -> Result<bool, Box<dyn error::Error>> {
+pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
     let mut config_profile = config.profile.clone();
     let config_others = config.others.clone();
 
-    if config_profile.is_none() {
-        let profile_list = get_profile_list()?;
-        println!("\nSelect a profile or one of other options:");
-        println!("Enter: Current ({})", get_current_profile()?);
-        print_profile_list(&profile_list);
-        println!("n: Create a new profile");
-        println!("d: Delete a profile");
-        println!("q: Exit");
-        loop {
-            match getch() {
-                '\r' => {
-                    config_profile = Some(get_current_profile()?);
-                    break;
-                }
-                char @ '1'..='9' => {
-                    let index = char.to_digit(10).unwrap() - 1;
-                    if index >= profile_list.len() as u32 {
-                        continue;
+    'main_loop: loop {
+        if config_profile.is_none() {
+            let profile_list = get_profile_list()?;
+            println!("\nSelect a profile or one of other options:");
+            println!("Enter: Current ({})", get_current_profile()?);
+            print_profile_list(&profile_list);
+            println!("n: Create a new profile");
+            println!("d: Delete a profile");
+            println!("q: Exit");
+            'key_loop: loop {
+                match getch() {
+                    '\r' => {
+                        config_profile = Some(get_current_profile()?);
+                        break 'key_loop;
                     }
-                    config_profile = Some(profile_list.get(index as usize).unwrap().to_string());
-                    break;
-                }
-                'n' => {
-                    print!("Enter a new profile name: ");
-                    std::io::stdout().flush().unwrap();
-                    let mut profile_name = String::new();
-                    std::io::stdin().read_line(&mut profile_name)?;
-                    match create_profile(profile_name.trim().to_string()) {
-                        Ok(_) => {}
-                        Err(error) => {
-                            println!("Failed: {}", error);
+                    char @ '1'..='9' => {
+                        let index = char.to_digit(10).unwrap() - 1;
+                        if index >= profile_list.len() as u32 {
+                            continue 'key_loop;
                         }
-                    };
-                    return Ok(true);
-                }
-                'd' => {
-                    print!("Enter the profile name to delete: ");
-                    std::io::stdout().flush().unwrap();
-                    let mut profile_name = String::new();
-                    std::io::stdin().read_line(&mut profile_name)?;
-                    match delete_profile(profile_name.trim().to_string()) {
-                        Ok(_) => {}
-                        Err(error) => {
-                            println!("Failed: {}", error);
-                        }
-                    };
-                    return Ok(true);
-                }
+                        config_profile = Some(profile_list.get(index as usize).unwrap().to_string());
+                        break 'key_loop;
+                    }
+                    'n' => {
+                        print!("Enter a new profile name: ");
+                        std::io::stdout().flush().unwrap();
+                        let mut profile_name = String::new();
+                        std::io::stdin().read_line(&mut profile_name)?;
+                        match create_profile(profile_name.trim().to_string()) {
+                            Ok(_) => {}
+                            Err(error) => {
+                                println!("Failed: {}", error);
+                            }
+                        };
+                        continue 'main_loop;
+                    }
+                    'd' => {
+                        print!("Enter the profile name to delete: ");
+                        std::io::stdout().flush().unwrap();
+                        let mut profile_name = String::new();
+                        std::io::stdin().read_line(&mut profile_name)?;
+                        match delete_profile(profile_name.trim().to_string()) {
+                            Ok(_) => {}
+                            Err(error) => {
+                                println!("Failed: {}", error);
+                            }
+                        };
+                        continue 'main_loop;
+                    }
 
-                'q' => {
-                    return Ok(false);
-                }
-                '\x1a' => {
-                    return Err(Box::new(std::io::Error::new(
-                        std::io::ErrorKind::UnexpectedEof,
-                        "EOF received. Exiting.",
-                    )));
-                }
-                _ => {}
-            };
+                    'q' => {
+                        std::process::exit(0);
+                    }
+                    '\x1a' => {
+                        return Err(Box::new(std::io::Error::new(
+                            std::io::ErrorKind::UnexpectedEof,
+                            "EOF received. Exiting.",
+                        )));
+                    }
+                    _ => {}
+                };
+            }
         }
+        break 'main_loop;
     }
     set_profile(config_profile.unwrap())?;
     start_bambu(config_others)?;
-    return Ok(false);
+    std::process::exit(0);
 }
 
 fn bambu_config_dir() -> std::path::PathBuf {
