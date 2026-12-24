@@ -30,7 +30,8 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
                         if index >= profile_list.len() as u32 {
                             continue 'key_loop;
                         }
-                        config_profile = Some(profile_list.get(index as usize).unwrap().to_string());
+                        config_profile =
+                            Some(profile_list.get(index as usize).unwrap().to_string());
                         break 'key_loop;
                     }
                     'n' => {
@@ -214,13 +215,13 @@ fn get_current_profile() -> Result<String, std::io::Error> {
 }
 
 fn is_bambu_running() -> bool {
-    let stdout = std::process::Command::new("tasklist")
-        .args(["/fi", &format!("imagename eq {}", BAMBU_EXE_FILE)])
+    return std::process::Command::new("tasklist")
+        .args(["/fi", &format!("imagename eq {}", BAMBU_EXE_FILE), "/nh"])
         .output()
         .unwrap()
-        .stdout;
-    let stdout = String::from_utf8(stdout).unwrap();
-    return stdout.contains(BAMBU_EXE_FILE);
+        .stdout
+        .windows(BAMBU_EXE_FILE.len())
+        .any(|window| window == BAMBU_EXE_FILE.as_bytes()); // stdoutの文字コードは環境依存
 }
 
 fn kill_bambu() {
