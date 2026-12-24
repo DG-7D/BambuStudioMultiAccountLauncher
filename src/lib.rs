@@ -190,28 +190,56 @@ fn get_profile_list() -> Result<Vec<String>, std::io::Error> {
 }
 
 fn get_current_profile() -> Result<String, std::io::Error> {
+    use windows::Win32::Storage::FileSystem::{FindClose, FindFirstFileNameW, FindNextFileNameW};
+    use windows::core::{HSTRING, PWSTR};
     let config_dir = bambu_config_dir();
     let config_file = config_dir.join(BAMBU_CONFIG_FILE);
-    let current_config = match std::fs::read(&config_file) {
-        Ok(config) => config,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            println!(
-                "`{}` not found. Creating empty one.",
-                &config_file.to_str().unwrap()
-            );
-            std::fs::File::create(&config_file)?;
-            return Ok(String::from(""));
-        }
-        Err(error) => return Err(error),
-    };
-    for profile in get_profile_list()? {
-        let file_name = format!("{}{}{}", BAMBU_CONFIG_FILE, SEPARATOR_CONF_PROFILE, profile);
-        let checking_config = std::fs::read(config_dir.join(file_name))?;
-        if checking_config == current_config {
-            return Ok(profile);
-        }
+    if !config_file.exists() {
+        println!(
+            "`{}` not found. Creating empty one.",
+            &config_file.to_str().unwrap()
+        );
+        std::fs::File::create(&config_file)?;
+        return Ok(String::from(""));
     }
-    return Ok(String::from(""));
+    let filename = HSTRING::from(config_file.as_path());
+    let mut linkname = [0u16; 1024];
+    let mut stringlength: u32 = linkname.len() as u32;
+    let handle = unsafe {
+        FindFirstFileNameW(
+            &filename,
+            0,
+            &mut stringlength,
+            PWSTR::from_raw(linkname.as_mut_ptr()),
+        )
+    }
+    .unwrap();
+    loop {
+        let link_path = std::path::PathBuf::from(format!(
+            "C:{}", // TODO: 決め打ちなんとかする
+            unsafe { PWSTR::from_raw(linkname.as_mut_ptr()).to_string() }.unwrap()
+        ));
+        if link_path.parent().unwrap() == config_dir {
+            let file_name = link_path.file_name().unwrap().to_str().unwrap();
+            if file_name.starts_with(&format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}")) {
+                unsafe { FindClose(handle).unwrap() };
+                return Ok(
+                    file_name[BAMBU_CONFIG_FILE.len() + SEPARATOR_CONF_PROFILE.len()..].to_string(),
+                );
+            }
+        }
+        stringlength = linkname.len() as u32;
+        if let Err(_) = unsafe {
+            FindNextFileNameW(
+                handle,
+                &mut stringlength,
+                PWSTR::from_raw(linkname.as_mut_ptr()),
+            )
+        } {
+            unsafe { FindClose(handle).unwrap() };
+            return Ok(String::from(""));
+        };
+    }
 }
 
 fn is_bambu_running() -> bool {
