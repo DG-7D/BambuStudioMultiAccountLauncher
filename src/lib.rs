@@ -38,13 +38,21 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
                         }
                     }
                     'n' => {
-                        print!("Enter a new profile name: ");
+                        print!("Enter a new profile name (empty: cancel): ");
                         std::io::stdout().flush().unwrap();
                         let mut profile_name = String::new();
                         std::io::stdin().read_line(&mut profile_name)?;
-                        if let Err(error) = create_profile(profile_name.trim().to_string()) {
-                            println!("Failed: {error}");
-                        };
+                        match profile_name.trim() {
+                            "" => {
+                                println!("Canceled.");
+                            }
+                            profile_name => {
+                                if let Err(error) = create_profile(profile_name.trim().to_string())
+                                {
+                                    println!("Failed: {error}");
+                                };
+                            }
+                        }
                         continue 'main_loop;
                     }
                     'd' => {
@@ -97,12 +105,7 @@ fn bambu_config_dir() -> std::path::PathBuf {
 }
 
 fn create_profile(profile_name: String) -> Result<(), std::io::Error> {
-    if profile_name.is_empty() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "Profile name cannot be empty.",
-        ));
-    }
+    assert!(!profile_name.is_empty());
     let config_dir = bambu_config_dir();
     let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     let config_file = config_dir.join(file_name);
@@ -113,9 +116,10 @@ fn create_profile(profile_name: String) -> Result<(), std::io::Error> {
         ));
     }
 
-    if get_current_profile()?.is_empty() {
-        std::fs::hard_link(config_dir.join(BAMBU_CONFIG_FILE), config_file)?;
-        println!("Current profile copied as profile `{profile_name}`.");
+    if get_current_profile()?.is_empty() && bambu_config_dir().join(BAMBU_CONFIG_FILE).exists() {
+        std::fs::rename(config_dir.join(BAMBU_CONFIG_FILE), config_file)?;
+        println!("Current profile moved as profile `{profile_name}`.");
+        set_profile(profile_name.clone())?;
     } else {
         std::fs::File::create(config_file)?;
         println!("Profile `{profile_name}` created.");
@@ -187,11 +191,6 @@ fn get_current_profile() -> Result<String, std::io::Error> {
     let config_dir = bambu_config_dir();
     let config_file = config_dir.join(BAMBU_CONFIG_FILE);
     if !config_file.exists() {
-        println!(
-            "`{}` not found. Creating empty one.",
-            &config_file.to_str().unwrap()
-        );
-        std::fs::File::create(&config_file)?;
         return Ok(String::from(""));
     }
     let filename = HSTRING::from(config_file.as_path());
@@ -324,28 +323,32 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
         return Ok(());
     }
 
+    let config_dir = bambu_config_dir();
+    let config_file = config_dir.join(BAMBU_CONFIG_FILE);
     if current_profile_name == "" {
-        println!("\n`{}` is not linked with any profile.", BAMBU_CONFIG_FILE);
-        println!("Select one of the following options:");
-        println!("k: Keep current `{}`.", BAMBU_CONFIG_FILE);
-        println!(
-            "o: Overwrite current `{}` with selected profile.",
-            BAMBU_CONFIG_FILE
-        );
-        println!("q: Cancel and exit.");
-        loop {
-            match getch() {
-                'k' => {
-                    return Ok(());
+        if config_file.exists() {
+            println!("\n`{}` is not linked with any profile.", BAMBU_CONFIG_FILE);
+            println!("Select one of the following options:");
+            println!("k: Keep current `{}`.", BAMBU_CONFIG_FILE);
+            println!(
+                "o: Overwrite current `{}` with selected profile.",
+                BAMBU_CONFIG_FILE
+            );
+            println!("q: Cancel and exit.");
+            loop {
+                match getch() {
+                    'k' => {
+                        return Ok(());
+                    }
+                    'o' => {
+                        break;
+                    }
+                    'q' => {
+                        println!("Cancelled.");
+                        std::process::exit(0);
+                    }
+                    _ => {}
                 }
-                'o' => {
-                    break;
-                }
-                'q' => {
-                    println!("Cancelled.");
-                    std::process::exit(0);
-                }
-                _ => {}
             }
         }
     }
@@ -379,8 +382,9 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
         }
     }
 
-    let config_dir = bambu_config_dir();
-    std::fs::remove_file(config_dir.join(BAMBU_CONFIG_FILE))?;
+    if config_file.exists() {
+        std::fs::remove_file(config_file)?;
+    }
     let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     std::fs::hard_link(
         config_dir.join(file_name),
