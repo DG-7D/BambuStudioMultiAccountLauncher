@@ -1,4 +1,5 @@
-use std::{error, io::Write};
+use anyhow::{Result, anyhow};
+use std::io::Write;
 
 const BAMBU_CONFIG_DIR: &str = "%USERPROFILE%\\AppData\\Roaming\\BambuStudio";
 const BAMBU_CONFIG_FILE: &str = "BambuNetworkEngine.conf";
@@ -6,7 +7,7 @@ const SEPARATOR_CONF_PROFILE: &str = "_";
 const BAMBU_EXE_DIR: &str = "C:\\Program Files\\Bambu Studio";
 const BAMBU_EXE_FILE: &str = "bambu-studio.exe";
 
-pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
+pub fn run(config: &Config) -> Result<!> {
     let mut config_profile = config.profile.clone();
     let config_others = config.others.clone();
 
@@ -20,7 +21,7 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
             println!("d: Delete a profile");
             println!("q: Exit");
             'key_loop: loop {
-                match getch() {
+                match getch()? {
                     '\r' => {
                         config_profile = Some(get_current_profile()?);
                         break 'key_loop;
@@ -39,7 +40,7 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
                     }
                     'n' => {
                         print!("Enter a new profile name (empty: cancel): ");
-                        std::io::stdout().flush().unwrap();
+                        std::io::stdout().flush()?;
                         let mut profile_name = String::new();
                         std::io::stdin().read_line(&mut profile_name)?;
                         match profile_name.trim() {
@@ -57,7 +58,7 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
                     }
                     'd' => {
                         print!("Enter the profile name to delete (empty: cancel): ");
-                        std::io::stdout().flush().unwrap();
+                        std::io::stdout().flush()?;
                         let mut profile_name = String::new();
                         std::io::stdin().read_line(&mut profile_name)?;
                         match profile_name.trim() {
@@ -77,10 +78,7 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
                         std::process::exit(0);
                     }
                     '\x1a' => {
-                        return Err(Box::new(std::io::Error::new(
-                            std::io::ErrorKind::UnexpectedEof,
-                            "EOF received. Exiting.",
-                        )));
+                        return Err(anyhow!("EOF received. Exiting."));
                     }
                     _ => {}
                 };
@@ -104,16 +102,13 @@ fn bambu_config_dir() -> std::path::PathBuf {
     );
 }
 
-fn create_profile(profile_name: String) -> Result<(), std::io::Error> {
+fn create_profile(profile_name: String) -> Result<()> {
     assert!(!profile_name.is_empty());
     let config_dir = bambu_config_dir();
     let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     let config_file = config_dir.join(file_name);
     if config_file.exists() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            format!("Profile `{profile_name}` already exists."),
-        ));
+        return Err(anyhow!("Profile `{profile_name}` already exists."));
     }
 
     if get_current_profile()?.is_empty() && bambu_config_dir().join(BAMBU_CONFIG_FILE).exists() {
@@ -128,32 +123,32 @@ fn create_profile(profile_name: String) -> Result<(), std::io::Error> {
     return Ok(());
 }
 
-fn delete_profile(profile_name: String) -> Result<(), std::io::Error> {
+fn delete_profile(profile_name: String) -> Result<()> {
     assert!(!profile_name.is_empty());
     let config_dir = bambu_config_dir();
     let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     let config_file = config_dir.join(file_name);
     std::fs::remove_file(config_file).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
-            std::io::Error::new(error.kind(), format!("Profile `{profile_name}` not found."))
+            anyhow!("Profile `{profile_name}` not found.")
         } else {
-            error
+            anyhow!(error)
         }
     })?;
     println!("Profile `{profile_name}` deleted.");
     return Ok(());
 }
 
-fn getch() -> char {
+fn getch() -> Result<char> {
     use windows::Win32::System::Console::{
         GetStdHandle, INPUT_RECORD, KEY_EVENT, ReadConsoleInputW, STD_INPUT_HANDLE,
     };
     unsafe {
-        let handle = GetStdHandle(STD_INPUT_HANDLE).unwrap();
+        let handle = GetStdHandle(STD_INPUT_HANDLE)?;
         let mut input_record = [INPUT_RECORD::default()];
         let mut events_read: u32 = 0;
         loop {
-            ReadConsoleInputW(handle, &mut input_record, &mut events_read).unwrap();
+            ReadConsoleInputW(handle, &mut input_record, &mut events_read)?;
             if events_read > 0 && input_record[0].EventType == KEY_EVENT as u16 {
                 let key_event = input_record[0].Event.KeyEvent;
                 if !key_event.bKeyDown.as_bool() {
@@ -161,14 +156,14 @@ fn getch() -> char {
                 }
                 let unicode_char = key_event.uChar.UnicodeChar;
                 if unicode_char != 0 {
-                    return char::from_u32(unicode_char as u32).unwrap();
+                    return Ok(char::from_u32(unicode_char as u32).unwrap());
                 }
             }
         }
     }
 }
 
-fn get_profile_list() -> Result<Vec<String>, std::io::Error> {
+fn get_profile_list() -> Result<Vec<String>> {
     let mut profile_list = Vec::<String>::new();
     let config_dir = bambu_config_dir();
     for entry in std::fs::read_dir(config_dir)? {
@@ -185,7 +180,7 @@ fn get_profile_list() -> Result<Vec<String>, std::io::Error> {
     return Ok(profile_list);
 }
 
-fn get_current_profile() -> Result<String, std::io::Error> {
+fn get_current_profile() -> Result<String> {
     use windows::Win32::Storage::FileSystem::{FindClose, FindFirstFileNameW, FindNextFileNameW};
     use windows::core::{HSTRING, PWSTR};
     let config_dir = bambu_config_dir();
@@ -203,12 +198,11 @@ fn get_current_profile() -> Result<String, std::io::Error> {
             &mut stringlength,
             PWSTR::from_raw(linkname.as_mut_ptr()),
         )
-    }
-    .unwrap();
+    }?;
     loop {
-        let link_path = std::path::PathBuf::from(
-            unsafe { PWSTR::from_raw(linkname.as_mut_ptr()).to_string() }.unwrap(),
-        );
+        let link_path = std::path::PathBuf::from(unsafe {
+            PWSTR::from_raw(linkname.as_mut_ptr()).to_string()
+        }?);
         if link_path.parent().unwrap()
             == config_dir
                 .components()
@@ -219,7 +213,7 @@ fn get_current_profile() -> Result<String, std::io::Error> {
             if let Some(profile_name) =
                 file_name.strip_prefix(&format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}"))
             {
-                unsafe { FindClose(handle).unwrap() };
+                unsafe { FindClose(handle) }?;
                 return Ok(profile_name.to_string());
             }
         }
@@ -231,38 +225,36 @@ fn get_current_profile() -> Result<String, std::io::Error> {
                 PWSTR::from_raw(linkname.as_mut_ptr()),
             )
         } {
-            unsafe { FindClose(handle).unwrap() };
+            unsafe { FindClose(handle) }?;
             return Ok(String::from(""));
         };
     }
 }
 
-fn is_bambu_running() -> bool {
-    return std::process::Command::new("tasklist")
+fn is_bambu_running() -> Result<bool> {
+    return Ok(std::process::Command::new("tasklist")
         .args(["/fi", &format!("imagename eq {BAMBU_EXE_FILE}"), "/nh"])
-        .output()
-        .unwrap()
+        .output()?
         .stdout
         .windows(BAMBU_EXE_FILE.len())
-        .any(|window| window == BAMBU_EXE_FILE.as_bytes()); // stdoutの文字コードは環境依存
+        .any(|window| window == BAMBU_EXE_FILE.as_bytes())); // stdoutの文字コードは環境依存
 }
 
-fn kill_bambu() {
+fn kill_bambu() -> Result<()> {
     const TIMEOUT: u32 = 5;
 
-    if !is_bambu_running() {
-        return;
+    if !is_bambu_running()? {
+        return Ok(());
     }
     println!("Closing Bambu Studio.");
     std::process::Command::new("taskkill")
         .args(["/im", BAMBU_EXE_FILE])
         .stdout(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
+        .spawn()?;
     for _ in 0..TIMEOUT {
         std::thread::sleep(std::time::Duration::from_secs(1));
-        if !is_bambu_running() {
-            return;
+        if !is_bambu_running()? {
+            return Ok(());
         }
     }
     println!("");
@@ -276,29 +268,28 @@ fn kill_bambu() {
     println!("q: Cancel and exit");
 
     loop {
-        match getch() {
+        match getch()? {
             'm' => {
                 print!("Wait for Bambu Studio mannually closed .");
-                std::io::stdout().flush().unwrap();
-                while is_bambu_running() {
+                std::io::stdout().flush()?;
+                while is_bambu_running()? {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                     print!(" .");
-                    std::io::stdout().flush().unwrap();
+                    std::io::stdout().flush()?;
                 }
                 println!();
-                return;
+                return Ok(());
             }
             'k' => {
                 println!("Killing Bambu Studio forcefully.");
                 std::process::Command::new("taskkill")
                     .args(["/f", "/im", BAMBU_EXE_FILE])
                     .stdout(std::process::Stdio::null())
-                    .spawn()
-                    .unwrap();
-                while is_bambu_running() {
+                    .spawn()?;
+                while is_bambu_running()? {
                     std::thread::sleep(std::time::Duration::from_secs(1));
                 }
-                return;
+                return Ok(());
             }
             'q' => {
                 println!("Cancelled.");
@@ -316,7 +307,7 @@ fn print_profile_list(profile_list: &Vec<String>) {
     return;
 }
 
-fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
+fn set_profile(profile_name: String) -> Result<()> {
     let current_profile_name = get_current_profile()?;
     if profile_name == current_profile_name {
         println!("The selected profile `{}` is already set.", profile_name);
@@ -336,7 +327,7 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
             );
             println!("q: Cancel and exit.");
             loop {
-                match getch() {
+                match getch()? {
                     'k' => {
                         return Ok(());
                     }
@@ -353,7 +344,7 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
         }
     }
 
-    if is_bambu_running() {
+    if is_bambu_running()? {
         println!(
             "\nBambu Studio is already running with different profile. Select one of the following options:"
         );
@@ -365,9 +356,9 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
         println!("q: Cancel and exit.");
 
         loop {
-            match getch() {
+            match getch()? {
                 'c' => {
-                    kill_bambu();
+                    kill_bambu()?;
                     break;
                 }
                 'k' => {
@@ -394,13 +385,12 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
     return Ok(());
 }
 
-fn start_bambu(args: Vec<String>) -> Result<(), std::io::Error> {
+fn start_bambu(args: Vec<String>) -> Result<()> {
     println!("Starting Bambu Studio.");
     let exe_dir = std::path::PathBuf::from(BAMBU_EXE_DIR);
     std::process::Command::new(exe_dir.join(BAMBU_EXE_FILE))
         .args(args)
-        .spawn()
-        .unwrap();
+        .spawn()?;
     return Ok(());
 }
 
@@ -409,7 +399,9 @@ pub struct Config {
     others: Vec<String>,
 }
 impl Config {
-    pub fn new(mut args: impl Iterator<Item = String>) -> Result<Config, &'static str> {
+    pub fn new(
+        mut args: impl Iterator<Item = String>,
+    ) -> std::result::Result<Config, &'static str> {
         args.next();
 
         let mut profile = None;
