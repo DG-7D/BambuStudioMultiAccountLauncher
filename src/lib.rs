@@ -100,24 +100,21 @@ fn create_profile(profile_name: String) -> Result<(), std::io::Error> {
         ));
     }
     let config_dir = bambu_config_dir();
-    let file_name = format!(
-        "{}{}{}",
-        BAMBU_CONFIG_FILE, SEPARATOR_CONF_PROFILE, profile_name
-    );
+    let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     let config_file = config_dir.join(file_name);
     if config_file.exists() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,
-            format!("Profile `{}` already exists.", profile_name),
+            format!("Profile `{profile_name}` already exists."),
         ));
     }
 
     if get_current_profile()?.is_empty() {
         std::fs::hard_link(config_dir.join(BAMBU_CONFIG_FILE), config_file)?;
-        println!("Current profile copied as profile `{}`.", profile_name);
+        println!("Current profile copied as profile `{profile_name}`.");
     } else {
         std::fs::File::create(config_file)?;
-        println!("Profile `{}` created.", profile_name);
+        println!("Profile `{profile_name}` created.");
     }
 
     return Ok(());
@@ -131,19 +128,16 @@ fn delete_profile(profile_name: String) -> Result<(), std::io::Error> {
         ));
     }
     let config_dir = bambu_config_dir();
-    let file_name = format!(
-        "{}{}{}",
-        BAMBU_CONFIG_FILE, SEPARATOR_CONF_PROFILE, profile_name
-    );
+    let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     let config_file = config_dir.join(file_name);
     if !config_file.exists() {
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
-            format!("Profile `{}` not found.", profile_name),
+            format!("Profile `{profile_name}` not found."),
         ));
     }
     std::fs::remove_file(config_file)?;
-    println!("Profile `{}` deleted.", profile_name);
+    println!("Profile `{profile_name}` deleted.");
     return Ok(());
 }
 
@@ -179,11 +173,10 @@ fn get_profile_list() -> Result<Vec<String>, std::io::Error> {
         let file_name_osstr = entry.file_name();
         let file_name = file_name_osstr.to_str().unwrap();
         if entry.file_type()?.is_file()
-            && file_name.starts_with(&format!("{}{}", BAMBU_CONFIG_FILE, SEPARATOR_CONF_PROFILE))
+            && let Some(profile_name) =
+                file_name.strip_prefix(&format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}"))
         {
-            profile_list.push(
-                file_name[BAMBU_CONFIG_FILE.len() + SEPARATOR_CONF_PROFILE.len()..].to_string(),
-            );
+            profile_list.push(profile_name.to_string());
         };
     }
     return Ok(profile_list);
@@ -218,13 +211,18 @@ fn get_current_profile() -> Result<String, std::io::Error> {
         let link_path = std::path::PathBuf::from(
             unsafe { PWSTR::from_raw(linkname.as_mut_ptr()).to_string() }.unwrap(),
         );
-        if link_path.parent().unwrap() == config_dir.components().filter(|c| !matches!(c, std::path::Component::Prefix(_))).collect::<std::path::PathBuf>() {
+        if link_path.parent().unwrap()
+            == config_dir
+                .components()
+                .filter(|c| !matches!(c, std::path::Component::Prefix(_)))
+                .collect::<std::path::PathBuf>()
+        {
             let file_name = link_path.file_name().unwrap().to_str().unwrap();
-            if file_name.starts_with(&format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}")) {
+            if let Some(profile_name) =
+                file_name.strip_prefix(&format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}"))
+            {
                 unsafe { FindClose(handle).unwrap() };
-                return Ok(
-                    file_name.strip_prefix(&format!("{}{}", BAMBU_CONFIG_FILE, SEPARATOR_CONF_PROFILE)).unwrap().to_string(),
-                );
+                return Ok(profile_name.to_string());
             }
         }
         stringlength = linkname.len() as u32;
@@ -243,7 +241,7 @@ fn get_current_profile() -> Result<String, std::io::Error> {
 
 fn is_bambu_running() -> bool {
     return std::process::Command::new("tasklist")
-        .args(["/fi", &format!("imagename eq {}", BAMBU_EXE_FILE), "/nh"])
+        .args(["/fi", &format!("imagename eq {BAMBU_EXE_FILE}"), "/nh"])
         .output()
         .unwrap()
         .stdout
@@ -384,10 +382,7 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
 
     let config_dir = bambu_config_dir();
     std::fs::remove_file(config_dir.join(BAMBU_CONFIG_FILE))?;
-    let file_name = format!(
-        "{}{}{}",
-        BAMBU_CONFIG_FILE, SEPARATOR_CONF_PROFILE, profile_name
-    );
+    let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     std::fs::hard_link(
         config_dir.join(file_name),
         config_dir.join(BAMBU_CONFIG_FILE),
