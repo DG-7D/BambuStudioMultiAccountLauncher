@@ -48,7 +48,7 @@ pub fn run(config: &Config) -> Result<!> {
                                 println!("Canceled.");
                             }
                             profile_name => {
-                                if let Err(error) = create_profile(profile_name.trim().to_string())
+                                if let Err(error) = create_profile(profile_name.to_string())
                                 {
                                     println!("Failed: {error}");
                                 };
