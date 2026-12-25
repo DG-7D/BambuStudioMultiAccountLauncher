@@ -48,13 +48,20 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
                         continue 'main_loop;
                     }
                     'd' => {
-                        print!("Enter the profile name to delete: ");
+                        print!("Enter the profile name to delete (empty: cancel): ");
                         std::io::stdout().flush().unwrap();
                         let mut profile_name = String::new();
                         std::io::stdin().read_line(&mut profile_name)?;
-                        if let Err(error) = delete_profile(profile_name.trim().to_string()) {
-                            println!("Failed: {error}");
-                        };
+                        match profile_name.trim() {
+                            "" => {
+                                println!("Canceled.")
+                            }
+                            profile_name => {
+                                if let Err(error) = delete_profile(profile_name.to_string()) {
+                                    println!("Failed: {error}");
+                                };
+                            }
+                        }
                         continue 'main_loop;
                     }
 
@@ -118,22 +125,17 @@ fn create_profile(profile_name: String) -> Result<(), std::io::Error> {
 }
 
 fn delete_profile(profile_name: String) -> Result<(), std::io::Error> {
-    if profile_name.is_empty() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "Profile name cannot be empty.",
-        ));
-    }
+    assert!(!profile_name.is_empty());
     let config_dir = bambu_config_dir();
     let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     let config_file = config_dir.join(file_name);
-    if !config_file.exists() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            format!("Profile `{profile_name}` not found."),
-        ));
-    }
-    std::fs::remove_file(config_file)?;
+    std::fs::remove_file(config_file).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            std::io::Error::new(error.kind(), format!("Profile `{profile_name}` not found."))
+        } else {
+            error
+        }
+    })?;
     println!("Profile `{profile_name}` deleted.");
     return Ok(());
 }
