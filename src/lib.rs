@@ -215,16 +215,15 @@ fn get_current_profile() -> Result<String, std::io::Error> {
     }
     .unwrap();
     loop {
-        let link_path = std::path::PathBuf::from(format!(
-            "C:{}", // TODO: 決め打ちなんとかする
-            unsafe { PWSTR::from_raw(linkname.as_mut_ptr()).to_string() }.unwrap()
-        ));
-        if link_path.parent().unwrap() == config_dir {
+        let link_path = std::path::PathBuf::from(
+            unsafe { PWSTR::from_raw(linkname.as_mut_ptr()).to_string() }.unwrap(),
+        );
+        if link_path.parent().unwrap() == config_dir.components().filter(|c| !matches!(c, std::path::Component::Prefix(_))).collect::<std::path::PathBuf>() {
             let file_name = link_path.file_name().unwrap().to_str().unwrap();
             if file_name.starts_with(&format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}")) {
                 unsafe { FindClose(handle).unwrap() };
                 return Ok(
-                    file_name[BAMBU_CONFIG_FILE.len() + SEPARATOR_CONF_PROFILE.len()..].to_string(),
+                    file_name.strip_prefix(&format!("{}{}", BAMBU_CONFIG_FILE, SEPARATOR_CONF_PROFILE)).unwrap().to_string(),
                 );
             }
         }
