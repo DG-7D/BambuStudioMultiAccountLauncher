@@ -4,7 +4,7 @@ use std::process;
 
 use bambu_launcher::Config;
 
-fn main() {
+fn main() -> anyhow::Result<()> {
     let is_relaunched = env::var("BAMBU_LAUNCHER_RELAUNCHED").is_ok();
     if !std::io::stdin().is_terminal()
         || !std::io::stdout().is_terminal()
@@ -48,9 +48,9 @@ fn main() {
 
         unsafe {
             for std_handle in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-                let handle = GetStdHandle(std_handle).unwrap();
+                let handle = GetStdHandle(std_handle)?;
                 if !handle.is_invalid() {
-                    SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)).unwrap();
+                    SetHandleInformation(handle, HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0))?;
                 };
             }
         }
@@ -60,12 +60,6 @@ fn main() {
         "Bambu Studio Multi-Account Launcher v{}",
         env!("CARGO_PKG_VERSION")
     );
-    let config = Config::new(env::args()).unwrap_or_else(|error| {
-        eprintln!("ERROR: Invalid syntax. {error}");
-        process::exit(1);
-    });
-
-    let Err(error) = bambu_launcher::run(&config);
-    eprintln!("ERROR: {error}");
-    process::exit(1);
+    let config = Config::new(env::args())?;
+    bambu_launcher::run(&config)?;
 }

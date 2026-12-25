@@ -410,9 +410,7 @@ pub struct Config {
     others: Vec<String>,
 }
 impl Config {
-    pub fn new(
-        mut args: impl Iterator<Item = String>,
-    ) -> std::result::Result<Config, &'static str> {
+    pub fn new(mut args: impl Iterator<Item = String>) -> Result<Config> {
         args.next();
 
         let mut profile = None;
@@ -421,11 +419,11 @@ impl Config {
         while let Some(arg) = args.next() {
             if arg == "--profile" {
                 if profile.is_some() {
-                    return Err("'--profile' option is not allowed more than '1' time(s).");
+                    return Err(anyhow!("'--profile' option is not allowed more than '1' time(s)."));
                 }
                 profile = match args.next() {
                     Some(val) => Some(val),
-                    None => return Err("Value expected for '--profile'."),
+                    None => return Err(anyhow!("Value expected for '--profile'.")),
                 };
                 continue;
             } else {
