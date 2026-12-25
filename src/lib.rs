@@ -96,15 +96,15 @@ pub fn run(config: &Config) -> Result<!> {
     std::process::exit(0);
 }
 
-fn bambu_config_dir() -> std::path::PathBuf {
-    return std::path::PathBuf::from(
-        &BAMBU_CONFIG_DIR.replace("%USERPROFILE%", &std::env::var("USERPROFILE").unwrap()),
-    );
+fn bambu_config_dir() -> Result<std::path::PathBuf> {
+    return Ok(std::path::PathBuf::from(
+        &BAMBU_CONFIG_DIR.replace("%USERPROFILE%", &std::env::var("USERPROFILE")?),
+    ));
 }
 
 fn create_profile(profile_name: String) -> Result<()> {
     assert!(!profile_name.is_empty());
-    let config_dir = bambu_config_dir();
+    let config_dir = bambu_config_dir()?;
     let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     let config_file = config_dir.join(file_name);
     if config_file.exists() {
@@ -112,7 +112,7 @@ fn create_profile(profile_name: String) -> Result<()> {
     }
 
     if get_current_profile()?.is_empty()
-        && bambu_config_dir().join(BAMBU_CONFIG_FILE).exists()
+        && bambu_config_dir()?.join(BAMBU_CONFIG_FILE).exists()
         && !is_bambu_running()?
     {
         std::fs::rename(config_dir.join(BAMBU_CONFIG_FILE), config_file)?;
@@ -131,7 +131,7 @@ fn delete_profile(profile_name: String) -> Result<()> {
     if is_bambu_running()? && get_current_profile()? == profile_name {
         return Err(anyhow!("Profile `{profile_name}` is in use."));
     }
-    let config_dir = bambu_config_dir();
+    let config_dir = bambu_config_dir()?;
     let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     let config_file = config_dir.join(file_name);
     std::fs::remove_file(config_file).map_err(|error| {
@@ -162,7 +162,9 @@ fn getch() -> Result<char> {
                 }
                 let unicode_char = key_event.uChar.UnicodeChar;
                 if unicode_char != 0 {
-                    return Ok(char::from_u32(unicode_char as u32).unwrap());
+                    if let Some(c) = char::from_u32(unicode_char as u32) {
+                        return Ok(c);
+                    }
                 }
             }
         }
@@ -171,11 +173,13 @@ fn getch() -> Result<char> {
 
 fn get_profile_list() -> Result<Vec<String>> {
     let mut profile_list = Vec::<String>::new();
-    let config_dir = bambu_config_dir();
+    let config_dir = bambu_config_dir()?;
     for entry in std::fs::read_dir(config_dir)? {
         let entry = entry?;
         let file_name_osstr = entry.file_name();
-        let file_name = file_name_osstr.to_str().unwrap();
+        let Some(file_name) = file_name_osstr.to_str() else {
+            continue;
+        };
         if entry.file_type()?.is_file()
             && let Some(profile_name) =
                 file_name.strip_prefix(&format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}"))
@@ -189,7 +193,7 @@ fn get_profile_list() -> Result<Vec<String>> {
 fn get_current_profile() -> Result<String> {
     use windows::Win32::Storage::FileSystem::{FindClose, FindFirstFileNameW, FindNextFileNameW};
     use windows::core::{HSTRING, PWSTR};
-    let config_dir = bambu_config_dir();
+    let config_dir = bambu_config_dir()?;
     let config_file = config_dir.join(BAMBU_CONFIG_FILE);
     if !config_file.exists() {
         return Ok(String::from(""));
@@ -209,13 +213,14 @@ fn get_current_profile() -> Result<String> {
         let link_path = std::path::PathBuf::from(unsafe {
             PWSTR::from_raw(linkname.as_mut_ptr()).to_string()
         }?);
-        if link_path.parent().unwrap()
-            == config_dir
-                .components()
-                .filter(|c| !matches!(c, std::path::Component::Prefix(_)))
-                .collect::<std::path::PathBuf>()
+        if let Some(link_dir) = link_path.parent()
+            && link_dir
+                == config_dir
+                    .components()
+                    .filter(|c| !matches!(c, std::path::Component::Prefix(_)))
+                    .collect::<std::path::PathBuf>()
+            && let Some(file_name) = link_path.file_name().and_then(|s| s.to_str())
         {
-            let file_name = link_path.file_name().unwrap().to_str().unwrap();
             if let Some(profile_name) =
                 file_name.strip_prefix(&format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}"))
             {
@@ -320,7 +325,7 @@ fn set_profile(profile_name: String) -> Result<()> {
         return Ok(());
     }
 
-    let config_dir = bambu_config_dir();
+    let config_dir = bambu_config_dir()?;
     let config_file = config_dir.join(BAMBU_CONFIG_FILE);
     if current_profile_name == "" {
         if config_file.exists() {
