@@ -6,7 +6,10 @@ use bambu_launcher::Config;
 
 fn main() {
     let is_relaunched = env::var("BAMBU_LAUNCHER_RELAUNCHED").is_ok();
-    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() || !std::io::stderr().is_terminal() {
+    if !std::io::stdin().is_terminal()
+        || !std::io::stdout().is_terminal()
+        || !std::io::stderr().is_terminal()
+    {
         if is_relaunched {
             process::exit(1);
         }
@@ -38,8 +41,10 @@ fn main() {
     }
 
     if is_relaunched {
-        use windows::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT, HANDLE_FLAGS};
-        use windows::Win32::System::Console::{GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
+        use windows::Win32::Foundation::{HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
+        use windows::Win32::System::Console::{
+            GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+        };
 
         unsafe {
             for std_handle in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
@@ -51,15 +56,16 @@ fn main() {
         }
     }
 
-    println!("Bambu Studio Multi-Account Launcher v{}", env!("CARGO_PKG_VERSION"));
-    let config = Config::new(env::args()).unwrap_or_else(|err| {
-        eprintln!("ERROR: Invalid syntax. {}", err);
+    println!(
+        "Bambu Studio Multi-Account Launcher v{}",
+        env!("CARGO_PKG_VERSION")
+    );
+    let config = Config::new(env::args()).unwrap_or_else(|error| {
+        eprintln!("ERROR: Invalid syntax. {error}");
         process::exit(1);
     });
 
-    bambu_launcher::run(&config).unwrap_or_else(|err| {
-        eprintln!("ERROR: {}", err);
-        process::exit(1);
-    });
+    let Err(error) = bambu_launcher::run(&config);
+    eprintln!("ERROR: {error}");
+    process::exit(1);
 }
-

@@ -27,23 +27,23 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
                     }
                     char @ '1'..='9' => {
                         let index = char.to_digit(10).unwrap() - 1;
-                        if index >= profile_list.len() as u32 {
-                            continue 'key_loop;
+                        match profile_list.get(index as usize) {
+                            Some(profile) => {
+                                config_profile = Some(profile.to_string());
+                                break 'key_loop;
+                            }
+                            None => {
+                                continue 'key_loop;
+                            }
                         }
-                        config_profile =
-                            Some(profile_list.get(index as usize).unwrap().to_string());
-                        break 'key_loop;
                     }
                     'n' => {
                         print!("Enter a new profile name: ");
                         std::io::stdout().flush().unwrap();
                         let mut profile_name = String::new();
                         std::io::stdin().read_line(&mut profile_name)?;
-                        match create_profile(profile_name.trim().to_string()) {
-                            Ok(_) => {}
-                            Err(error) => {
-                                println!("Failed: {}", error);
-                            }
+                        if let Err(error) = create_profile(profile_name.trim().to_string()) {
+                            println!("Failed: {error}");
                         };
                         continue 'main_loop;
                     }
@@ -52,11 +52,8 @@ pub fn run(config: &Config) -> Result<!, Box<dyn error::Error>> {
                         std::io::stdout().flush().unwrap();
                         let mut profile_name = String::new();
                         std::io::stdin().read_line(&mut profile_name)?;
-                        match delete_profile(profile_name.trim().to_string()) {
-                            Ok(_) => {}
-                            Err(error) => {
-                                println!("Failed: {}", error);
-                            }
+                        if let Err(error) = delete_profile(profile_name.trim().to_string()) {
+                            println!("Failed: {error}");
                         };
                         continue 'main_loop;
                     }
@@ -387,7 +384,7 @@ fn set_profile(profile_name: String) -> Result<(), std::io::Error> {
         config_dir.join(file_name),
         config_dir.join(BAMBU_CONFIG_FILE),
     )?;
-    println!("Profile `{}` set.", profile_name);
+    println!("Profile `{profile_name}` set.");
     return Ok(());
 }
 
