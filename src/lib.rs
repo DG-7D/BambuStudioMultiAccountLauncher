@@ -111,7 +111,10 @@ fn create_profile(profile_name: String) -> Result<()> {
         return Err(anyhow!("Profile `{profile_name}` already exists."));
     }
 
-    if get_current_profile()?.is_empty() && bambu_config_dir().join(BAMBU_CONFIG_FILE).exists() {
+    if get_current_profile()?.is_empty()
+        && bambu_config_dir().join(BAMBU_CONFIG_FILE).exists()
+        && !is_bambu_running()?
+    {
         std::fs::rename(config_dir.join(BAMBU_CONFIG_FILE), config_file)?;
         println!("Current profile moved as profile `{profile_name}`.");
         set_profile(profile_name.clone())?;
@@ -125,6 +128,9 @@ fn create_profile(profile_name: String) -> Result<()> {
 
 fn delete_profile(profile_name: String) -> Result<()> {
     assert!(!profile_name.is_empty());
+    if is_bambu_running()? && get_current_profile()? == profile_name {
+        return Err(anyhow!("Profile `{profile_name}` is in use."));
+    }
     let config_dir = bambu_config_dir();
     let file_name = format!("{BAMBU_CONFIG_FILE}{SEPARATOR_CONF_PROFILE}{profile_name}");
     let config_file = config_dir.join(file_name);
